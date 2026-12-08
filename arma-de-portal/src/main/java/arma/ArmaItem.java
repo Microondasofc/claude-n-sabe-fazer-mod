@@ -1,6 +1,7 @@
 package arma;
 
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -14,6 +15,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 
 import java.util.*;
 
@@ -27,6 +29,14 @@ public class ArmaItem extends Item {
     private static final Set<UUID> modoRick = new HashSet<>();
     private static final Map<UUID, Parede> azul = new HashMap<>();
     private static final Map<UUID, Viagem> viagens = new HashMap<>();
+
+    private static final double LARGURA = 1.4, ALTURA = 2.2;
+    private static final Vector3f AZUL = new Vector3f(0.1f, 0.5f, 1f);
+    private static final Vector3f LARANJA = new Vector3f(1f, 0.5f, 0f);
+    private static final Vector3f VERDE = new Vector3f(0.3f, 1f, 0.1f);
+
+    private record Borda(Parede parede, Vector3f cor) {}
+    private static final Map<String, List<Borda>> bordas = new HashMap<>();
 
     public ArmaItem(Properties props) { super(props); }
 
@@ -77,6 +87,8 @@ public class ArmaItem extends Item {
         apagar(p, tag);
         criarPortal(p, a, nova, tag);
         criarPortal(p, nova, a, tag);
+        arredondar(p, tag);
+        bordas.put(tag, List.of(new Borda(a, AZUL), new Borda(nova, LARANJA)));
         avisar(p, "Portais ligados");
     }
 
@@ -91,6 +103,7 @@ public class ArmaItem extends Item {
     }
 
     static void tick(MinecraftServer server) {
+        if (server.getTickCount() % 3 == 0) desenharBordas();
         var it = viagens.entrySet().iterator();
         while (it.hasNext()) {
             var entrada = it.next();
@@ -114,27 +127,50 @@ public class ArmaItem extends Item {
             apagar(p, tag);
             criarPortal(p, ida, volta, tag);
             criarPortal(p, volta, ida, tag);
+            arredondar(p, tag);
+            bordas.put(tag, List.of(new Borda(ida, VERDE), new Borda(volta, VERDE)));
             avisar(p, "Portal aberto: " + destino.dimension().location());
             it.remove();
         }
     }
 
-    /** Cria um portal do Immersive Portals por comando (1 bloco de largura, 2 de altura). */
+    /** Cria um portal do Immersive Portals por comando (depois ele e arredondado). */
     private static void criarPortal(ServerPlayer p, Parede de, Parede para, String tag) {
         Vec3 n = de.normal();
         Vec3 largura = new Vec3(0, 1, 0).cross(n);
         // gira a visao: quem entra em "de" sai olhando para fora de "para"
         double giro = Math.atan2(para.normal().x, para.normal().z) - Math.atan2(-n.x, -n.z);
         String nbt = String.format(Locale.ROOT,
-                "{Tags:[\"%s\"],width:1.0d,height:2.0d,"
+                "{Tags:[\"%s\"],width:%fd,height:%fd,"
                 + "axisWX:%fd,axisWY:0.0d,axisWZ:%fd,axisHX:0.0d,axisHY:1.0d,axisHZ:0.0d,"
                 + "dimensionTo:\"%s\",destinationX:%fd,destinationY:%fd,destinationZ:%fd,"
-                + "rotationA:0.0d,rotationB:%fd,rotationC:0.0d,rotationD:%fd}",
-                tag, largura.x, largura.z,
+                + "rotationA:%fd,rotationB:0.0d,rotationC:%fd,rotationD:0.0d}",
+                tag, LARGURA, ALTURA, largura.x, largura.z,
                 para.mundo().dimension().location(), para.centro().x, para.centro().y, para.centro().z,
-                Math.sin(giro / 2), Math.cos(giro / 2));
+                Math.cos(giro / 2), Math.sin(giro / 2));
         rodar(p, String.format(Locale.ROOT, "execute in %s run summon immersive_portals:portal %f %f %f %s",
                 de.mundo().dimension().location(), de.centro().x, de.centro().y, de.centro().z, nbt));
+    }
+
+    private static void arredondar(ServerPlayer p, String tag) {
+        rodar(p, "execute as @e[type=immersive_portals:portal,tag=" + tag + "] run portal make_portal_round");
+    }
+
+    /** Anel oval de particulas na beirada de cada portal. */
+    private static void desenharBordas() {
+        for (List<Borda> par : bordas.values()) {
+            for (Borda b : par) {
+                Vec3 lado = new Vec3(0, 1, 0).cross(b.parede().normal());
+                Vec3 meio = b.parede().centro().add(b.parede().normal().scale(0.03));
+                var particula = new DustParticleOptions(b.cor(), 0.7f);
+                for (int i = 0; i < 40; i++) {
+                    double ang = Math.PI * 2 * i / 40;
+                    Vec3 ponto = meio.add(lado.scale(Math.cos(ang) * LARGURA / 2))
+                            .add(0, Math.sin(ang) * ALTURA / 2, 0);
+                    b.parede().mundo().sendParticles(particula, ponto.x, ponto.y, ponto.z, 1, 0, 0, 0, 0);
+                }
+            }
+        }
     }
 
     private static void apagar(ServerPlayer p, String tag) {
