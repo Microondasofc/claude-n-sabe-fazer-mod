@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "arma",
+  "version": "0.1.0",
+  "name": "Arma de Portal",
+  "entrypoints": { "main": ["arma.ArmaMod"] },
+  "depends": { "minecraft": "1.21.1", "fabricloader": ">=0.16.0", "fabric-api": "*" },
+  "suggests": { "immersive_portals": "*", "infinity": "*" }
+}
