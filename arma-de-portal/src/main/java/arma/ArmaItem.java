@@ -21,7 +21,7 @@ import java.util.*;
 
 public class ArmaItem extends Item {
     /** Comando do Infinite Dimensions. Se o seu for diferente, mude aqui. */
-    private static final String COMANDO_WARP = "warp %s";
+    private static final String COMANDO_WARP = "warp random";
 
     private record Parede(ServerLevel mundo, Vec3 centro, Vec3 normal) {}
     private record Viagem(ServerLevel origem, Vec3 posicao, float yaw, float pitch, Parede parede, int limite) {}
@@ -97,8 +97,7 @@ public class ArmaItem extends Item {
         if (viagens.containsKey(p.getUUID())) return;
         viagens.put(p.getUUID(), new Viagem(p.serverLevel(), p.position(), p.getYRot(), p.getXRot(),
                 parede, p.server.getTickCount() + 200));
-        String nome = "rick" + p.getRandom().nextInt(1_000_000_000);
-        rodar(p, String.format(COMANDO_WARP, nome));
+        rodar(p, COMANDO_WARP);
         avisar(p, "Procurando dimensao...");
     }
 
